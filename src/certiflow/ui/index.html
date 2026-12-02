@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CertiFlow Health — Clinical AI &amp; FHIR R4 Certification</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">+</div>
+        <div>
+          <h1>CertiFlow Health</h1>
+          <p class="subtitle">Zero-PHI Clinical Scribe Certification &amp; FHIR R4 Provenance Workbench</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="health-pill" class="pill pill-neutral">Checking API…</span>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">API Docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="auth-card" class="card auth-card hidden">
+      <div class="auth-row">
+        <div>
+          <strong>Authentication Required</strong>
+          <p class="helper-text" style="margin:2px 0 0;">Enter the API access key configured in <code>CERTIFLOW_API_AUTH_KEY</code> to unlock certification.</p>
+        </div>
+        <div class="auth-controls">
+          <input id="api-key-input" type="password" placeholder="Paste API key…" autocomplete="off" />
+          <button id="save-api-key-btn" type="button" class="btn btn-primary btn-sm">Unlock</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Input Panel -->
+    <section class="card input-card">
+      <div class="card-header">
+        <h2>1. Clinical Input</h2>
+        <div class="tabs" role="tablist" aria-label="Input mode">
+          <button type="button" class="tab active" data-input-tab="text" role="tab" aria-selected="true">Clinical Text</button>
+          <button type="button" class="tab" data-input-tab="audio" role="tab" aria-selected="false">Audio Recording</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="doc-type">Document Workflow</label>
+          <select id="doc-type">
+            <option value="SOAP_NOTE">Outpatient SOAP Note (LOINC 11506-3)</option>
+            <option value="DISCHARGE_SUMMARY">Inpatient Discharge Summary (LOINC 18842-5)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="actor-input">Clinician / Actor ID</label>
+          <input id="actor-input" type="text" value="clinician-web-ui" placeholder="e.g. dr-smith" />
+        </div>
+      </div>
+
+      <div id="discharge-fields" class="form-row hidden">
+        <div class="field">
+          <label for="disposition-select">Discharge Disposition</label>
+          <select id="disposition-select">
+            <option value="home|Home">Home</option>
+            <option value="home-health|Home Health Care">Home Health Care</option>
+            <option value="snf|Skilled Nursing Facility">Skilled Nursing Facility</option>
+            <option value="rehab|Inpatient Rehab">Inpatient Rehab</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="admit-dt">Admission Date/Time (optional)</label>
+          <input id="admit-dt" type="datetime-local" />
+        </div>
+        <div class="field">
+          <label for="discharge-dt">Discharge Date/Time (optional)</label>
+          <input id="discharge-dt" type="datetime-local" />
+        </div>
+      </div>
+
+      <!-- Text input pane -->
+      <div id="text-pane">
+        <div class="samples-bar">
+          <span class="samples-label">Load sample:</span>
+          <button type="button" class="btn btn-chip" data-sample="soap">Outpatient SOAP Note</button>
+          <button type="button" class="btn btn-chip" data-sample="discharge">Discharge Summary (Med Rec)</button>
+          <button type="button" class="btn btn-chip" data-sample="lasa">LASA Dosage Guardrail</button>
+        </div>
+        <div class="field">
+          <label for="raw-text">Raw Clinical Note / Transcript</label>
+          <textarea id="raw-text" rows="7" placeholder="Paste raw SOAP note or discharge summary text here…"></textarea>
+        </div>
+        <div class="submit-row">
+          <button id="certify-text-btn" type="button" class="btn btn-primary">
+            Certify Clinical Note
+          </button>
+          <span id="submit-status" class="status-text" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <!-- Audio input pane -->
+      <div id="audio-pane" class="hidden">
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <input id="audio-file" type="file" accept=".wav,.mp3,.m4a" class="sr-only" />
+          <p class="dropzone-title">Drop an audio file here or <button id="browse-audio-btn" type="button" class="link-btn">browse</button></p>
+          <p class="dropzone-hint">Supported formats: <code>.wav</code>, <code>.mp3</code>, <code>.m4a</code></p>
+          <p id="selected-file-name" class="selected-file hidden"></p>
+        </div>
+        <div class="submit-row">
+          <button id="certify-audio-btn" type="button" class="btn btn-primary" disabled>
+            Transcribe &amp; Certify Audio
+          </button>
+          <span id="audio-status" class="status-text" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div id="error-banner" class="alert alert-danger hidden" role="alert"></div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="results-section" class="hidden">
+      <!-- Summary Banner -->
+      <div class="card summary-card">
+        <div class="summary-top">
+          <div class="summary-title-group">
+            <span id="cert-status-badge" class="badge">CERTIFIED</span>
+            <div>
+              <h2 id="summary-heading">Certification Result</h2>
+              <p id="summary-meta" class="meta-line"></p>
+            </div>
+          </div>
+          <div class="summary-actions">
+            <button id="copy-fhir-btn" type="button" class="btn btn-secondary btn-sm">Copy FHIR JSON</button>
+            <button id="download-fhir-btn" type="button" class="btn btn-primary btn-sm">Download FHIR Bundle</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span class="kpi-label">Grounded Resources</span>
+            <span id="kpi-resources" class="kpi-value">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Stopped / Held Meds</span>
+            <span id="kpi-stopped" class="kpi-value">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">LASA Alerts</span>
+            <span id="kpi-lasa" class="kpi-value">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Unmapped Entities</span>
+            <span id="kpi-unmapped" class="kpi-value">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">FHIR Validation</span>
+            <span id="kpi-valid" class="kpi-value">-</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Pipeline Latency</span>
+            <span id="kpi-latency" class="kpi-value">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Critical Alerts: LASA & Stopped Meds -->
+      <div id="lasa-panel" class="alert alert-danger hidden">
+        <h3>Look-Alike / Sound-Alike (LASA) Medication Alerts</h3>
+        <ul id="lasa-list" class="alert-list"></ul>
+      </div>
+
+      <div id="stopped-panel" class="alert alert-warning hidden">
+        <h3>Medication Reconciliation — Discontinued / Held Medications</h3>
+        <p class="alert-desc">These medications are flagged as <code>stopped</code> or <code>on-hold</code> and blocked from active prescription output.</p>
+        <ul id="stopped-list" class="alert-list"></ul>
+      </div>
+
+      <!-- Output Navigation Tabs -->
+      <div class="output-tabs-bar">
+        <div class="tabs" role="tablist" aria-label="Result view">
+          <button type="button" class="tab active" data-output-tab="review">Clinician Review &amp; Provenance</button>
+          <button type="button" class="tab" data-output-tab="fhir">FHIR R4 Bundle JSON</button>
+          <button type="button" class="tab" data-output-tab="safety">Validation &amp; Catches</button>
+          <button type="button" class="tab" data-output-tab="audit">Metrics &amp; Audit Trail</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Clinician Review -->
+      <div id="tab-review" class="review-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3>Verbatim Source Provenance</h3>
+            <div class="legend">
+              <span class="legend-item"><i class="swatch swatch-present"></i>Present</span>
+              <span class="legend-item"><i class="swatch swatch-absent"></i>Absent (Refuted)</span>
+              <span class="legend-item"><i class="swatch swatch-diff"></i>Differential</span>
+              <span class="legend-item"><i class="swatch swatch-other"></i>Family / Cond.</span>
+            </div>
+          </div>
+          <p class="helper-text">Click any highlighted phrase to inspect its grounded FHIR resource, code, and exact offsets.</p>
+          <div id="highlighted-source" class="highlighted-source"></div>
+
+          <div id="span-inspector" class="inspector hidden">
+            <h4>Selected Provenance Link</h4>
+            <div id="inspector-body" class="inspector-grid"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Grounded FHIR Resources</h3>
+            <span id="entity-count-label" class="pill pill-neutral">0 items</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Span</th>
+                  <th>Resource</th>
+                  <th>Terminology Code</th>
+                  <th>Assertion / Status</th>
+                  <th>Offsets</th>
+                </tr>
+              </thead>
+              <tbody id="provenance-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: FHIR R4 Bundle -->
+      <div id="tab-fhir" class="card hidden">
+        <div class="card-header">
+          <h3>Verified FHIR R4 Document Bundle</h3>
+          <span id="fhir-bundle-meta" class="pill pill-neutral">Bundle</span>
+        </div>
+        <pre id="fhir-json-pre" class="json-viewer"></pre>
+      </div>
+
+      <!-- Tab 3: Validation & Hallucination Catches -->
+      <div id="tab-safety" class="two-col hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Stage 5 FHIR Validation Report</h3>
+            <span id="val-source-pill" class="pill pill-neutral">-</span>
+          </div>
+          <div id="validation-details"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Unmapped Entities &amp; Anti-Hallucination Catches</h3>
+          </div>
+          <div id="safety-events-details"></div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Metrics & Audit -->
+      <div id="tab-audit" class="two-col hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Pipeline Telemetry</h3>
+            <button id="refresh-audit-btn" type="button" class="btn btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div id="telemetry-details"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Tamper-Evident PHI Audit Trail</h3>
+            <span id="audit-chain-pill" class="pill pill-neutral">-</span>
+          </div>
+          <div id="audit-details"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

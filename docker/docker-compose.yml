@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: certiflow-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-certiflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-certiflow}
+      POSTGRES_DB: ${POSTGRES_DB:-certiflow_terminology}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U certiflow -d certiflow_terminology"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hapi-fhir:
+    image: hapiproject/hapi:v7.4.0
+    container_name: certiflow-hapi-fhir
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./hapi-application.yaml:/app/config/application.yaml:ro
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:///app/config/application.yaml
+      JAVA_OPTS: "-Xms1024m -Xmx2048m"
+
+  certiflow-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: certiflow-api
+    ports:
+      - "8000:8000"
+    environment:
+      CERTIFLOW_ENVIRONMENT: ${CERTIFLOW_ENVIRONMENT:-development}
+      CERTIFLOW_API_AUTH_KEY: ${CERTIFLOW_API_AUTH_KEY:-}
+      CERTIFLOW_ENCRYPTION_KEY_B64: ${CERTIFLOW_ENCRYPTION_KEY_B64:-certiflow-dev-only-32-byte-aes-key!!}
+      CERTIFLOW_PERSISTENCE_BACKEND: ${CERTIFLOW_PERSISTENCE_BACKEND:-postgres}
+      CERTIFLOW_TERMINOLOGY_BACKEND: postgres
+      CERTIFLOW_POSTGRES_DSN: postgresql://${POSTGRES_USER:-certiflow}:${POSTGRES_PASSWORD:-certiflow}@postgres:5432/${POSTGRES_DB:-certiflow_terminology}
+      CERTIFLOW_HAPI_FHIR_BASE_URL: http://hapi-fhir:8080/fhir
+      CERTIFLOW_HAPI_VALIDATION_MODE: hapi_with_fallback
+      CERTIFLOW_LLM_PROVIDER: ${CERTIFLOW_LLM_PROVIDER:-deterministic}
+      CERTIFLOW_LLM_BASE_URL: ${CERTIFLOW_LLM_BASE_URL:-http://vllm:8001/v1}
+      CERTIFLOW_LLM_MODEL: ${CERTIFLOW_LLM_MODEL:-Qwen/Qwen2.5-72B-Instruct}
+      CERTIFLOW_LLM_API_KEY: ${CERTIFLOW_LLM_API_KEY:-}
+      CERTIFLOW_ASR_PROVIDER: ${CERTIFLOW_ASR_PROVIDER:-mock}
+      CERTIFLOW_DEEPGRAM_API_KEY: ${CERTIFLOW_DEEPGRAM_API_KEY:-}
+      CERTIFLOW_STRICT_BAA_ENDPOINTS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hapi-fhir:
+        condition: service_started
+
+volumes:
+  pgdata:

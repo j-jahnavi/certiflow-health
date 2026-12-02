@@ -1,0 +1,10 @@
+{$CERTIFLOW_DOMAIN:localhost} {
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+    }
+    reverse_proxy certiflow-api:8000
+}
