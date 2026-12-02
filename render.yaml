@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: certiflow-health
+    runtime: docker
+    plan: free
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: CERTIFLOW_ENVIRONMENT
+        value: production
+      - key: CERTIFLOW_API_AUTH_KEY
+        generateValue: true
+      - key: CERTIFLOW_ENCRYPTION_KEY_B64
+        generateValue: true
+      - key: CERTIFLOW_LLM_PROVIDER
+        value: deterministic
+      - key: CERTIFLOW_ASR_PROVIDER
+        value: mock
+      - key: CERTIFLOW_TERMINOLOGY_BACKEND
+        value: memory
+      - key: CERTIFLOW_PERSISTENCE_BACKEND
+        value: memory
+      - key: CERTIFLOW_HAPI_VALIDATION_MODE
+        value: local_fallback
+      - key: CERTIFLOW_STRICT_BAA_ENDPOINTS
+        value: "true"
+      - key: CERTIFLOW_ZERO_DATA_RETENTION_HEADER
+        value: "true"
